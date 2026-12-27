@@ -45,8 +45,24 @@ python3 Buildscripts/select-features.py
 python3 device.py <device> --size-profile Buildscripts/size-profiles/custom.properties
 ```
 
+The features a profile can switch are:
+
+| Config symbol | Label | What it controls |
+|---------------|-------|------------------|
+| `CONFIG_TT_FEATURE_MESH` | Mesh | MeshCore and Meshtastic modules, MeshChat and Mesh settings apps. The mesh libraries are large: over 200 KiB of flash. |
+| `CONFIG_TT_FEATURE_BLUETOOTH` | Bluetooth | Bluetooth module, the manage/peer settings apps and the Bluetooth pairing service. |
+| `CONFIG_TT_FEATURE_NFC` | NFC | NFC module. |
+| `CONFIG_TT_FEATURE_GPS` | GPS | GPS modules, the Add GPS and Location settings apps, the GPS time service. |
+| `CONFIG_TT_FEATURE_APPHUB` | App Hub | App Hub module and the App Hub, App Hub details and App details apps. |
+| `CONFIG_TT_FEATURE_DEVELOPMENT` | Development | Development module and apps, and the remote-access (telnet) server. |
+| `CONFIG_TT_FEATURE_SOUND` | Sound | Sound module, audio decoder and Sound settings app. Devices without audio hardware are unaffected. |
+| `CONFIG_TT_LANGUAGE_SELECTION` | Language packs | Translations, the Language settings app and the setup language page. Off means English only, saving about 90 KiB. |
+
 Individual features can also be pinned per device with `sdkconfig.CONFIG_TT_FEATURE_<name>=y|n`
 lines in its `device.properties`; those win over the profile.
+
+For the full reference of these scripts — every flag, the switchable-feature table and the
+upstream-sync workflow — see [Buildscripts/custom-build-scripts.md](Buildscripts/custom-build-scripts.md).
 
 ## Keeping up with upstream
 
