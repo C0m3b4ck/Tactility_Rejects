@@ -1,4 +1,5 @@
 #include <Tactility/TactilityPrivate.h>
+#include <Tactility/TactilityConfig.h>
 
 #ifdef ESP_PLATFORM
 #include <sdkconfig.h>
@@ -21,7 +22,8 @@
 
 #include <app/module.h>
 #include <app_hub/module.h>
-#ifdef TT_AUDIO_MODULES_ENABLED
+// The audio decoder is registered with the rest of the sound features, see TT_FEATURE_SOUND below
+#if defined(TT_AUDIO_MODULES_ENABLED) && CONFIG_TT_FEATURE_SOUND
 #include <audio_decoder/module.h>
 #endif
 #include <binfont/module.h>
@@ -93,13 +95,17 @@ static Module* const BASE_MODULES[] = {
     &notification_module,
     &coreutils_module,
     &crypt_module,
-#ifdef TT_AUDIO_MODULES_ENABLED
+#if defined(TT_AUDIO_MODULES_ENABLED) && CONFIG_TT_FEATURE_SOUND
     &audio_decoder_module,
 #endif
     &mbedtls_module,
+#if CONFIG_TT_FEATURE_GPS
     &gps_module,
     &gps_uart_module,
+#endif
+#if CONFIG_TT_FEATURE_NFC
     &nfc_module,
+#endif
 #ifdef ESP_PLATFORM
     &app_esp32_module,
 #elif TT_IS_POSIX
@@ -107,17 +113,32 @@ static Module* const BASE_MODULES[] = {
 #endif
 };
 
-/** The modules that start with the services and the UI */
+/** The modules that start with the services and the UI.
+ * The feature gates are the size profile options from Tactility/Kconfig; see
+ * Buildscripts/size-profiles/. Modules that are not registered here are never started, and
+ * nothing references them, so the linker's --gc-sections strips them from the firmware. */
 static Module* const LATER_MODULES[] = {
+#if CONFIG_TT_FEATURE_SOUND
     &sound_module,
+#endif
+#if CONFIG_TT_FEATURE_BLUETOOTH
     &bluetooth_module,
+#endif
     &wifi_module,
+#if CONFIG_TT_FEATURE_GPS
     &location_module,
+#endif
+#if CONFIG_TT_FEATURE_APPHUB
     &app_hub_module,
+#endif
+#if CONFIG_TT_FEATURE_MESH
     &mesh_module,
     &mesh_meshcore_module,
     &mesh_meshtastic_module,
+#endif
+#if CONFIG_TT_FEATURE_DEVELOPMENT
     &development_module,
+#endif
     &lvgl_module,
     &lvgl_window_manager_module
 };
@@ -130,8 +151,10 @@ static void checkResult(const Module* module, error_t result) {
 }
 
 void initModules() {
+#if CONFIG_TT_FEATURE_DEVELOPMENT
     // Before the first display call, so that remote sessions know the state of the display
     development_remote_start();
+#endif
 
     // The symbols of all modules can be used from here on, e.g. by modules of packages, which load before LVGL starts
     for (auto* module : BASE_MODULES) {

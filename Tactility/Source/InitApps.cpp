@@ -137,12 +137,16 @@ static void registerInternalApps() {
     LOG_I(TAG, "Registering internal apps");
 
     app_manager_add(&app::alertdialog::manifest);
+#if CONFIG_TT_FEATURE_APPHUB
     app_manager_add(&app::apphub::manifest);
     app_manager_add(&app::apphubdetails::manifest);
     app_manager_add(&app::appdetails::manifest);
+#endif
+#if CONFIG_TT_FEATURE_SOUND
     if (service::sound::isAvailable()) {
         app_manager_add(&app::soundsettings::manifest);
     }
+#endif
     if (device_exists_of_type(&DISPLAY_TYPE)) {
         app_manager_add(&app::appearancesettings::manifest);
         if (lvgl::isFontChangeSupported()) {
@@ -159,7 +163,9 @@ static void registerInternalApps() {
     app_manager_add(&app::imageviewer::manifest);
     app_manager_add(&app::inputdialog::manifest);
     app_manager_add(&app::launcher::manifest);
+#if CONFIG_TT_FEATURE_GPS
     app_manager_add(&app::locationsettings::manifest);
+#endif
     app_manager_add(&app::notes::manifest);
     app_manager_add(&app::shutdown::manifest);
     if (device_exists_of_type(&VIBRATION_TYPE)) {
@@ -185,8 +191,10 @@ static void registerInternalApps() {
     app_manager_add(&app::wificonnect::manifest);
     app_manager_add(&app::wifimanage::manifest);
 
+#if CONFIG_TT_FEATURE_DEVELOPMENT
     app_manager_add(&app::development::manifest);
     app_manager_add(&app::developmentprompt::manifest);
+#endif
     // Keyboard settings: the on-screen keyboard's "Mobile keyboard" option (long-press for
     // alternate characters) applies on any board with a display; the backlight section hides
     // itself when the board has no keyboard backlight device.
@@ -198,6 +206,7 @@ static void registerInternalApps() {
         app_manager_add(&app::trackballsettings::manifest);
     }
 
+#if CONFIG_TT_FEATURE_MESH
     if (settings::radio::hasRadio()) {
         app_manager_add(&app::meshchat::manifest);
         app_manager_add(&app::meshchat::conversationManifest);
@@ -206,6 +215,7 @@ static void registerInternalApps() {
         app_manager_add(&app::meshchat::contactDetailsManifest);
         app_manager_add(&app::meshsettings::manifest);
     }
+#endif
 
     // Notifications also come from apps and services on devices without a radio
     app_manager_add(&app::notificationsettings::manifest);
@@ -226,6 +236,7 @@ static void registerInternalApps() {
         app_manager_add(&app::grovesettings::manifest);
     }
 
+#if CONFIG_TT_FEATURE_GPS
     auto enable_gps =
 #if defined(__linux__) || defined(__APPLE__)
     true;
@@ -236,15 +247,18 @@ static void registerInternalApps() {
     if (enable_gps) {
         app_manager_add(&app::addgps::manifest);
     }
+#endif
 
     if (device_exists_of_type(&POWER_SUPPLY_TYPE)) {
         app_manager_add(&app::power::manifest);
     }
 
+#if CONFIG_TT_FEATURE_BLUETOOTH
     if (device_exists_of_type(&BLUETOOTH_TYPE)) {
         app_manager_add(&app::btmanage::manifest);
         app_manager_add(&app::btpeersettings::manifest);
     }
+#endif
 
     registerFileExtensions();
 }

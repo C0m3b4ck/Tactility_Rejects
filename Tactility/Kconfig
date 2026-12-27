@@ -162,4 +162,71 @@ menu "Tactility App"
             Build the translations (French, Dutch, Spanish, German) into the firmware, with the Language
             settings app and the language page of the setup. When disabled, only English is built in,
             which saves flash space (about 90 KiB) on devices with small partitions.
+
+    choice TT_SIZE_PROFILE
+        prompt "Size profile"
+        default TT_SIZE_PROFILE_CLASSIC
+        help
+            The set of features that is built into the firmware. Select one with
+            "python device.py <device> --size-profile <nano|lite|classic>", which writes the
+            matching values of the TT_FEATURE_* options below into sdkconfig, or pick them one
+            by one with "python Buildscripts/select-features.py". Individual options can still
+            be overridden per device with "sdkconfig.CONFIG_TT_FEATURE_<name>=y|n" in
+            device.properties, which is applied after the profile.
+        config TT_SIZE_PROFILE_NANO
+            bool "Nano"
+            help
+                The smallest firmware: no mesh, Bluetooth, NFC, GPS, App Hub, development
+                tools, sound or language packs. Only English is built in.
+        config TT_SIZE_PROFILE_LITE
+            bool "Lite"
+            help
+                No mesh or NFC. Wi-Fi, Bluetooth, GPS, App Hub, development tools, sound and
+                language packs stay.
+        config TT_SIZE_PROFILE_CLASSIC
+            bool "Classic"
+            help
+                Every feature, as before size profiles existed.
+    endchoice
+
+    config TT_FEATURE_MESH
+        bool "Mesh (MeshCore and Meshtastic)"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The mesh modules and the MeshChat and Mesh settings apps. The mesh libraries are
+            large; disabling them saves over 200 KiB of flash (see Documentation/ideas.md).
+    config TT_FEATURE_BLUETOOTH
+        bool "Bluetooth"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The Bluetooth module, the Bluetooth apps and the Bluetooth pairing service. Note
+            that hardware.bluetooth in device.properties separately controls the ESP-IDF
+            Bluetooth stack; this option only removes Tactility's own Bluetooth features.
+    config TT_FEATURE_NFC
+        bool "NFC"
+        default y if TT_SIZE_PROFILE_CLASSIC
+        help
+            The NFC module.
+    config TT_FEATURE_GPS
+        bool "GPS"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The GPS modules, the Add GPS and Location settings apps and the GPS time service.
+    config TT_FEATURE_APPHUB
+        bool "App Hub"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The App Hub module and the App Hub, App Hub details and App details apps.
+    config TT_FEATURE_DEVELOPMENT
+        bool "Development"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The development module, the Development and Development prompt apps and the
+            remote access (telnet) server.
+    config TT_FEATURE_SOUND
+        bool "Sound"
+        default y if TT_SIZE_PROFILE_CLASSIC || TT_SIZE_PROFILE_LITE
+        help
+            The sound module, the audio decoder and the Sound settings app. Devices without
+            any audio module are unaffected.
 endmenu

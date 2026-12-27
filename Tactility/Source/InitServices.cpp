@@ -1,4 +1,5 @@
 #include <Tactility/TactilityPrivate.h>
+#include <Tactility/TactilityConfig.h>
 
 #ifdef ESP_PLATFORM
 #include <sdkconfig.h>
@@ -42,6 +43,7 @@
 
 namespace tt {
 
+#if CONFIG_TT_FEATURE_DEVELOPMENT
 static void redrawScreen() {
     if (lvgl_is_running() && lvgl_try_lock(pdMS_TO_TICKS(1000))) {
         lv_obj_invalidate(lv_screen_active());
@@ -73,6 +75,7 @@ static const DevelopmentRemoteUiHandlers remoteUiHandlers = {
     .redraw = redrawScreen,
     .get_orientation = remoteOrientation,
 };
+#endif // CONFIG_TT_FEATURE_DEVELOPMENT
 
 // region Default services
 namespace service {
@@ -95,41 +98,54 @@ namespace service {
 
 void registerAndStartServices() {
     // Started after the devices of the device tree, so only devices that are connected later are switched to
+#if CONFIG_TT_FEATURE_SOUND
     check(module_ensure_started(&sound_module) == ERROR_NONE);
     if (device_exists_of_type(&AUDIO_STREAM_TYPE)) {
         addService(service::sound::manifest);
     }
+#endif
     if (device_exists_of_type(&BUTTON_TYPE)) {
         check(service_manager_add(&service::buttonactions::manifest, true) == ERROR_NONE);
     }
+#if CONFIG_TT_FEATURE_BLUETOOTH
     check(module_ensure_started(&bluetooth_module) == ERROR_NONE);
     if (device_exists_of_type(&BLUETOOTH_TYPE)) {
         check(service_manager_add(&service::bluetoothpairing::manifest, true) == ERROR_NONE);
     }
+#endif
     check(module_ensure_started(&wifi_module) == ERROR_NONE);
+#if CONFIG_TT_FEATURE_GPS
     location_configure_certificate(reinterpret_cast<const char*>(asset_certificates_GTS_Root_R4_pem));
+#endif
+#if CONFIG_TT_FEATURE_APPHUB
     app_hub_configure_certificate(reinterpret_cast<const char*>(asset_certificates_GTS_Root_R4_pem));
     app_hub_configure_catalog(tt_build_catalog);
-    check(module_ensure_started(&location_module) == ERROR_NONE);
     check(module_ensure_started(&app_hub_module) == ERROR_NONE);
+#endif
     check(service_manager_add(&service::firmwareupdate::manifest, true) == ERROR_NONE);
 #ifdef TT_LANGUAGE_PACKS
     check(service_manager_add(&service::languagepack::manifest, true) == ERROR_NONE);
 #endif
     // Before the mesh service starts, as it needs the region to turn on the radio
     settings::radio::applyRegion();
+#if CONFIG_TT_FEATURE_MESH
     check(module_ensure_started(&mesh_module) == ERROR_NONE);
     check(module_ensure_started(&mesh_meshcore_module) == ERROR_NONE);
     check(module_ensure_started(&mesh_meshtastic_module) == ERROR_NONE);
+#endif
+#if CONFIG_TT_FEATURE_DEVELOPMENT
     development_remote_set_ui_handlers(&remoteUiHandlers);
     check(module_ensure_started(&development_module) == ERROR_NONE);
+#endif
 #if defined(__linux__) || defined(__APPLE__)
     check(posix_services_start() == ERROR_NONE);
 #endif
 
+#if CONFIG_TT_FEATURE_GPS
     if (device_exists_of_type(&GPS_TYPE)) {
         addService(service::gpstime::manifest);
     }
+#endif
 
 #if defined(ESP_PLATFORM)
     if (device_exists_of_type(&RTC_TYPE)) {

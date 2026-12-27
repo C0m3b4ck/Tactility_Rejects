@@ -15,7 +15,49 @@ This repo's aim is to restore support to these devices while keeping up with the
 | LilyGO T-Display | LilyGO | ⬜ | [PR #793](https://github.com/TactilityProject/Tactility/pull/793), merged Dec 1, 2026 |
 | M5Stack Cardputer | M5Stack | ⬜ | [PR #772](https://github.com/TactilityProject/Tactility/pull/772), v0.8.0 (Dec 12, 2026) |   
 
+Note: the LilyGO T-Display needs the 16 MB flash variant. Tactility keeps user data in a flash "data" partition, and there is no 4 MB storage partition layout.
+
 Feel free to open an issue with a device that you want to have supported!
+
+## Size profiles
+
+Firmware size can be tuned at build time with size profiles. A profile selects which features
+are built in; no code is removed from this repository, and unreferenced code is stripped by the
+linker:
+
+| Profile | What's in it |
+|---------|--------------|
+| `classic` (default) | Every feature, as the official repository ships it |
+| `lite` | No mesh or NFC; Wi-Fi, Bluetooth, GPS, App Hub, development tools, sound and language packs stay |
+| `nano` | Only the essentials: Wi-Fi, terminal, shell and QR code. No mesh, Bluetooth, NFC, GPS, App Hub, development tools, sound or language packs (English only) |
+
+Select one when generating the device configuration:
+
+```bash
+python3 device.py <device> --size-profile nano   # or lite / classic
+```
+
+To pick features one by one instead, use the interactive selector (or `--list`, `--set` and
+`--unset` for scripting):
+
+```bash
+python3 Buildscripts/select-features.py
+python3 device.py <device> --size-profile Buildscripts/size-profiles/custom.properties
+```
+
+Individual features can also be pinned per device with `sdkconfig.CONFIG_TT_FEATURE_<name>=y|n`
+lines in its `device.properties`; those win over the profile.
+
+## Keeping up with upstream
+
+This repository is not marked as a fork on GitHub, so there is no "Sync fork" button. To pull in
+the official repository's commits (and the fork's own GitHub-side commits) and update the
+submodules:
+
+```bash
+python3 Buildscripts/sync-upstream.py        # fetch and merge; report what is missing with --no-merge
+python3 Buildscripts/sync-upstream.py --push # ...and push the result to origin
+```
 
 **Official Tactility links:**
 

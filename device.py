@@ -16,6 +16,8 @@ else:
     SHELL_COLOR_RESET = "\033[m"
 
 DEVICES_DIRECTORY = "Devices"
+SIZE_PROFILES_DIRECTORY = os.path.join("Buildscripts", "size-profiles")
+DEFAULT_SIZE_PROFILE = "classic"
 
 # Memory placement with SPIRAM. Tests/Python/device_memory_test.py pins these values and explains them.
 # malloc() puts allocations up to this size in internal RAM, larger ones in SPIRAM. Classic ESP32 keeps the IDF default.
@@ -36,9 +38,13 @@ def exit_with_error(message):
     sys.exit(1)
 
 def print_help():
-    print("Usage: python device.py [device_id] [--debug]\n")
+    print("Usage: python device.py [device_id] [--debug] [--size-profile <profile>]\n")
     print(f"\t[device_id]            the device identifier (folder name in {DEVICES_DIRECTORY}/)")
     print("\t--debug                optimize for debugging and enable runtime checks")
+    print(f"\t--size-profile <name>  the size profile: nano, lite or classic ({SIZE_PROFILES_DIRECTORY}/),")
+    print("\t                        or the path to a properties file with CONFIG_TT_FEATURE_* lines,")
+    print("\t                        e.g. one written by Buildscripts/select-features.py.")
+    print(f"\t                        Defaults to the device's sizeProfile property, or '{DEFAULT_SIZE_PROFILE}'.")
 
 def get_properties_file_path(device_id: str):
     return os.path.join(DEVICES_DIRECTORY, device_id, "device.properties")
@@ -548,9 +554,43 @@ def write_custom_sdkconfig(output_file, device_properties: dict):
             escaped_value = value.replace("\"", "\\\"")
             output_file.write(f"{key}={escaped_value}\n")
 
-def write_properties(output_file, device_properties: dict, device_id: str, debug: bool = False):
+def resolve_size_profile(profile_argument):
+    """Resolves a size profile to the properties file that holds its CONFIG_TT_FEATURE_* values.
+
+    The argument is a profile name (a file in Buildscripts/size-profiles/) or the path to any
+    properties file. Returns the name as it should be displayed and the file path.
+    """
+    if not profile_argument:
+        exit_with_error("no size profile given")
+    named_path = os.path.join(SIZE_PROFILES_DIRECTORY, f"{profile_argument}.properties")
+    if os.path.isfile(named_path):
+        return profile_argument, named_path
+    if os.path.isfile(profile_argument):
+        return os.path.basename(profile_argument), profile_argument
+    names = sorted(
+        name[:-len(".properties")] for name in os.listdir(SIZE_PROFILES_DIRECTORY)
+        if name.endswith(".properties")
+    ) if os.path.isdir(SIZE_PROFILES_DIRECTORY) else []
+    exit_with_error(
+        f"'{profile_argument}' is not a size profile (no {named_path} and no such file). "
+        f"Available profiles: {', '.join(names)}"
+    )
+
+def write_size_profile(output_file, profile_name: str, profile_path: str):
+    output_file.write(f"# Size profile: {profile_name} ({profile_path})\n")
+    with open(profile_path, "r") as profile_file:
+        output_file.write(profile_file.read())
+    output_file.write("\n")
+
+def write_properties(output_file, device_properties: dict, device_id: str, debug: bool = False, size_profile: tuple = None):
     write_defaults(output_file)
     output_file.write("\n\n")
+    # The size profile comes before the device's own sdkconfig.* properties, so a device can
+    # override individual profile options (write_custom_sdkconfig below)
+    if size_profile is not None:
+        profile_name, profile_path = size_profile
+        write_size_profile(output_file, profile_name, profile_path)
+        output_file.write("\n\n")
     write_tactility_variables(output_file, device_properties, device_id)
     write_core_variables(output_file, device_properties)
     write_flash_variables(output_file, device_properties)
@@ -608,7 +648,7 @@ def resolve_device_id(device_id: str):
         exit_with_error(f"Ambiguous device identifier '{device_id}', matches: {', '.join(matches)}")
     exit_with_error(f"{device_id} is not a valid device identifier (no exact or partial match found in {DEVICES_DIRECTORY}/)")
 
-def main(device_id: str, debug: bool):
+def main(device_id: str, debug: bool, size_profile_argument: str = None):
     device_id = resolve_device_id(device_id)
     output_file_path = "sdkconfig"
     # Clean build dirs if target changes
@@ -616,18 +656,43 @@ def main(device_id: str, debug: bool):
     new_target = get_property_or_exit(device_properties, "hardware.target").lower()
     sdkconfig_target = get_current_sdkconfig_target(output_file_path)
     clean_build_dirs_on_platform_change(sdkconfig_target, new_target)
+    # The command line wins over the device's own default
+    profile_name = size_profile_argument or get_property_or_default(device_properties, "sizeProfile", DEFAULT_SIZE_PROFILE)
+    size_profile = resolve_size_profile(profile_name)
     if os.path.isfile(output_file_path):
         os.remove(output_file_path)
     with open(output_file_path, "w") as output_file:
-        write_properties(output_file, device_properties, device_id, debug)
-    print(f"Created {'debug ' if debug else ''}sdkconfig for {device_id}")
+        write_properties(output_file, device_properties, device_id, debug, size_profile)
+    print(f"Created {'debug ' if debug else ''}sdkconfig for {device_id} (size profile: {size_profile[0]})")
+
+def extract_size_profile_argument(argv):
+    """Removes --size-profile <name> or --size-profile=<name> from the arguments and returns
+    the profile name (or None) and the remaining arguments. This happens before the generic
+    "--" filter below, so the profile's value is not mistaken for a positional argument."""
+    profile = None
+    remaining = []
+    skip_next = False
+    for argument in argv:
+        if skip_next:
+            profile = argument
+            skip_next = False
+            continue
+        if argument == "--size-profile":
+            skip_next = True
+            continue
+        if argument.startswith("--size-profile="):
+            profile = argument[len("--size-profile="):]
+            continue
+        remaining.append(argument)
+    return profile, remaining
 
 if __name__ == "__main__":
     if "--help" in sys.argv:
         print_help()
         sys.exit()
-    arguments = [argument for argument in sys.argv[1:] if not argument.startswith("--")]
+    size_profile, argv = extract_size_profile_argument(sys.argv[1:])
+    arguments = [argument for argument in argv if not argument.startswith("--")]
     if len(arguments) != 1:
         print_help()
         sys.exit()
-    main(arguments[0], "--debug" in sys.argv)
+    main(arguments[0], "--debug" in argv, size_profile)
