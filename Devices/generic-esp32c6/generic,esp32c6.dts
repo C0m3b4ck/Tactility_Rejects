@@ -1,0 +1,30 @@
+/dts-v1/;
+
+#include <tactility/bindings/root.h>
+#include <tactility/bindings/esp32_wifi_pinned.h>
+#include <tactility/bindings/esp32_gpio.h>
+#include <tactility/bindings/esp32_flash_fatfs.h>
+
+// No dts/esp32c6.dtsi exists: the nodes below are declared inline, as the ESP32-C6
+// support upstream shipped before the device was dropped (#793). Bluetooth stays off,
+// as it was on the original device.
+
+/ {
+	compatible = "root";
+	model = "Generic ESP32 C6";
+
+	flash_fatfs0 {
+		compatible = "espressif,esp32-flash-fatfs";
+		partition-label = "data";
+		mount-path = "/data";
+	};
+
+	wifi0 {
+		compatible = "espressif,esp32-wifi-pinned";
+	};
+
+	gpio0 {
+		compatible = "espressif,esp32-gpio";
+		gpio-count = <31>;
+	};
+};
