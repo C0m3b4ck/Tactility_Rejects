@@ -17,7 +17,7 @@ This repo's aim is to restore support to these devices while keeping up with the
 
 Feel free to open an issue with a device that you want to have supported!
 
-Official Tactility links:
+**Official Tactility links:**
 
 - [Main website](https://tactilityproject.org)
 - [Installer](https://install.tactilityproject.org)
