@@ -12,6 +12,13 @@
 #define TT_FEATURE_SCREENSHOT_ENABLED true
 #endif
 
+// The app partition of devices with 4 MB flash has no space for it
+#ifdef CONFIG_ESPTOOLPY_FLASHSIZE_4MB
+#define TT_FEATURE_AUTOMATRON_ENABLED false
+#else
+#define TT_FEATURE_AUTOMATRON_ENABLED true
+#endif
+
 // Size profile feature gates: see Buildscripts/size-profiles/ and the TT_FEATURE_* options in
 // Tactility/Kconfig. Kconfig leaves an option that is set to 'n' out of sdkconfig.h, and the
 // simulator and tests have no sdkconfig.h at all, so every gate that is not defined ends up
