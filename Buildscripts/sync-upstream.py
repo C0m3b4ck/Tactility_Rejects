@@ -22,9 +22,13 @@ The script merges, in order:
     2. upstream/BRANCH, the official branch.
 
 Local commits are never rewritten and nothing is force-pushed. When a merge conflicts, the
-conflicting files are listed and the merge is left in progress: resolve them, "git add" the
-resolved files and "git commit" to finish, or "git merge --abort" to back out. Rerun the script
-afterwards to check that nothing else is missing.
+script first tries to resolve it on its own: a conflict where this repository only added
+content (its local customisations, e.g. the size-profile gates in TactilityConfig.h and
+Tactility/Kconfig) and the other side only added different content is resolved by keeping
+both sides, after a structural sanity check of the result. Conflicts that are not purely
+additive are never touched. Whatever remains is listed and the merge is left in progress:
+resolve them, "git add" the resolved files and "git commit" to finish, or "git merge --abort"
+to back out. Rerun the script afterwards to check that nothing else is missing.
 
 Note: GitHub cannot mark an existing repository as a fork through git or its API; that is only
 set when a repository is created with "Fork". The content sync this script performs is what
@@ -33,6 +37,7 @@ matters: the official commits and tags flow into this repository's branches.
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -117,6 +122,101 @@ def count_commits(from_ref, to_ref):
     return int(output) if output else 0
 
 
+def common_suffix(*texts):
+    """The longest suffix that all texts share"""
+    shortest = min(len(text) for text in texts)
+    shared = 0
+    while shared < shortest:
+        if len({text[-1 - shared] for text in texts}) != 1:
+            break
+        shared += 1
+    return texts[0][len(texts[0]) - shared:] if shared else ""
+
+
+def only_added_lines(base, other):
+    """True when every line of 'base' appears unchanged and in order in 'other', i.e.
+    'other' is 'base' with lines inserted and nothing edited or removed"""
+    base_lines = base.splitlines()
+    index = 0
+    for line in other.splitlines():
+        if index < len(base_lines) and line == base_lines[index]:
+            index += 1
+    return index == len(base_lines)
+
+
+def merge_additive(base, ours, theirs):
+    """Combines two purely additive changes to the same file.
+
+    Returns base with both additions (theirs first, then ours) when 'ours' and 'theirs'
+    each extend 'base' by appending at the end of the file or by inserting before a
+    trailing block both sides still share (the "endmenu" of a Kconfig file, for example).
+    Returns None when either side also changed or removed existing lines: those conflicts
+    must be resolved by hand.
+    """
+    if ours.startswith(base) and theirs.startswith(base):
+        # Both sides appended at the end of the file; base is untouched by construction
+        return theirs + ours[len(base):]
+    # Both sides may have inserted content before a trailing block they still share
+    suffix = common_suffix(base, ours, theirs)
+    if not suffix:
+        return None
+    base_head = base[: -len(suffix)]
+    ours_head = ours[: -len(suffix)]
+    theirs_head = theirs[: -len(suffix)]
+    if not (ours_head.startswith(base_head) and theirs_head.startswith(base_head)):
+        return None
+    # The shared block can end mid-line, so verify at line level that neither side edited
+    # or removed a line of base: only brand-new lines may have been added.
+    if not (only_added_lines(base, ours) and only_added_lines(base, theirs)):
+        return None
+    return base_head + theirs_head[len(base_head):] + ours_head[len(base_head):] + suffix
+
+
+def verify_resolution(path, text):
+    """Sanity-checks a resolved file, so a wrong auto-resolution is never committed"""
+    if "<<<<<<<" in text or ">>>>>>>" in text:
+        return False
+    name = os.path.basename(path)
+    if path.endswith((".h", ".hpp", ".c", ".cc", ".cpp")):
+        opens = len(re.findall(r"^[ \t]*#[ \t]*(?:ifdef|ifndef|if)\b", text, re.MULTILINE))
+        closes = len(re.findall(r"^[ \t]*#[ \t]*endif\b", text, re.MULTILINE))
+        return opens == closes
+    if name == "Kconfig" or name.startswith("Kconfig"):
+        for opener, closer in (("menu", "endmenu"), ("choice", "endchoice"), ("if", "endif")):
+            opened = len(re.findall(rf"^[ \t]*{opener}\b", text, re.MULTILINE))
+            closed = len(re.findall(rf"^[ \t]*{closer}\b", text, re.MULTILINE))
+            if opened != closed:
+                return False
+    return True
+
+
+def resolve_additive_conflict(path):
+    """Resolves a conflict where both sides only added content, by keeping both sides.
+
+    Writes the resolved file when the conflict is purely additive and the result passes
+    verify_resolution. Returns False otherwise: the file keeps its conflict markers for a
+    manual resolution.
+    """
+    stages = []
+    for stage in (1, 2, 3):
+        result = subprocess.run(
+            ["git", "show", f":{stage}:{path}"],
+            cwd=REPOSITORY_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return False
+        stages.append(result.stdout)
+    base, ours, theirs = stages
+    resolved = merge_additive(base, ours, theirs)
+    if resolved is None or not verify_resolution(path, resolved):
+        return False
+    with open(os.path.join(REPOSITORY_ROOT, path), "w") as handle:
+        handle.write(resolved)
+    return True
+
+
 def merge(remote_branch, description):
     """Merges a fetched remote branch into the current branch. Returns True when a merge happened"""
     behind = count_commits("HEAD", remote_branch)
@@ -127,11 +227,21 @@ def merge(remote_branch, description):
     result = run(["git", "merge", "--no-edit", remote_branch], check=False)
     if result.returncode != 0:
         conflicts = git_output(["git", "diff", "--name-only", "--diff-filter=U"]).splitlines()
+        resolved = [path for path in conflicts if resolve_additive_conflict(path)]
+        if resolved:
+            run(["git", "add", *resolved])
+        unresolved = [path for path in conflicts if path not in resolved]
+        if not unresolved:
+            for path in resolved:
+                print(f"Auto-resolved {path}: both sides only added content, kept both")
+            run(["git", "commit", "--no-edit"])
+            return True
         print()
         fail(
             "the merge of " + description + " has conflicts.\n"
-            "Conflicting files:\n"
-            + "\n".join(f"  {path}" for path in conflicts)
+            + (f"Auto-resolved: {', '.join(resolved)}\n" if resolved else "")
+            + "Conflicting files:\n"
+            + "\n".join(f"  {path}" for path in unresolved)
             + "\nResolve them, then 'git add <file>' and 'git commit' to finish the merge,\n"
             "or 'git merge --abort' to back out. Rerun this script afterwards."
         )
